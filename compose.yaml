@@ -1,0 +1,64 @@
+x-extra_hosts: &v-extra_hosts
+  - "gateway.internal:172.32.32.1"
+  - "proxy.internal:172.32.32.3"
+
+x-ulimits: &v-ulimits
+  nofile:
+    soft: 1048576
+    hard: 1048576
+  nproc:
+    soft: 8192
+    hard: 8192
+  memlock:
+    soft: -1
+    hard: -1
+
+x-logging: &x-logging
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # listens at 172.32.32.3:3128
+  proxy:
+    # runtime: runsc
+    extra_hosts: *v-extra_hosts
+    restart: always
+    container_name: proxy
+    hostname: proxy.internal
+    image: envoyproxy/envoy:v1.37-latest
+    user: 65534:65534
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
+    tmpfs:
+      - /tmp:mode=1777
+      - /var/log/envoy
+    networks:
+      int:
+        ipv4_address: 172.32.32.3
+      ext:
+        ipv4_address: 172.31.31.1
+    ulimits: *v-ulimits
+    logging: *x-logging
+
+networks:
+  ext:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.31.0/24
+          gateway: 172.31.31.1
+
+  int:
+    internal: true
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.32.32.1/24
+          gateway: 172.32.32.1
